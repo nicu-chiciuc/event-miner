@@ -53,9 +53,8 @@ A push to `main` updates https://event-miner.pfp.workers.dev. Each pull request 
 repository gets an `event-miner-pr-<number>` Worker and a comment with its URL. Closing the
 pull request destroys only its preview stage. Fork pull requests get no deployment secrets.
 
-The stack is `nicu-chiciuc/event-miner`. State uses the `nicu` team's Convex state store.
-The site itself stays on Cloudflare and has no Convex backend. The workflow needs repository
-secrets `CONVEX_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID`.
+The stack is `nicu-chiciuc/event-miner`. State uses the Cloudflare account's state store.
+The workflow needs repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 Production has a retain removal policy. Never destroy stage `prod`.
 
 To take over the existing Worker, run the Alchemy workflow on `main` with `adopt` and
