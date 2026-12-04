@@ -5,6 +5,7 @@ export const tweaks = {
   deeperIsFaster: true,
   timeFactorPerTile: 1.1,
   zoom: 1,
+  volume: 0.5,
   drillSeconds: 0.5,
   stationSecondsPerCoal: 5,
   energyPerCoal: 25,
@@ -42,6 +43,7 @@ export function createTweaksPanel(): void {
   gui.add(tweaks, "deeperIsFaster").name("deeper is faster");
   gui.add(tweaks, "timeFactorPerTile", 1, 1.5, 0.01).name("time x per tile");
   gui.add(tweaks, "zoom", 0.4, 2, 0.05).name("zoom");
+  gui.add(tweaks, "volume", 0, 1, 0.05).name("volume");
   gui.add(tweaks, "drillSeconds", 0.05, 3, 0.05).name("drill s / block");
   gui.add(tweaks, "stationSecondsPerCoal", 0.5, 60, 0.5).name("station s / coal");
   gui.add(tweaks, "energyPerCoal", 1, 100, 1).name("energy / coal");

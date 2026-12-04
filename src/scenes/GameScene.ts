@@ -5,6 +5,7 @@ import { Station } from "../entities/Station.ts";
 import { Antenna } from "../entities/Antenna.ts";
 import { TileType, TILE_COLORS, WORLD_CONFIG } from "../types/index.ts";
 import { tweaks } from "../tweaks.ts";
+import { sounds } from "../audio.ts";
 
 const BATTERY_BAR_WIDTH = 150;
 
@@ -125,6 +126,7 @@ export class GameScene extends Scene {
 
     this.buildKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.B) ?? null;
     this.antennaKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.N) ?? null;
+    this.input.keyboard?.on("keydown", () => sounds.unlock());
     this.restartKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.R) ?? null;
 
     this.cameras.main.startFollow(this.player.getSprite(), true, 0.1, 0.1);
@@ -256,12 +258,15 @@ export class GameScene extends Scene {
     this.tileGroup.remove(sprite, true, true);
     this.tileSprites.delete(posKey);
     this.drilledTile = null;
+    sounds.breakBlock();
     if (type === TileType.COAL) {
       this.player.addCoal();
       this.showFloatingText("+1 coal", 0xffcc66);
+      sounds.pickup(660);
     } else if (type === TileType.IRON) {
       this.player.addIron();
       this.showFloatingText("+1 iron", 0xd9824a);
+      sounds.pickup(880);
     }
     this.showMineEffect(x, y, TILE_COLORS[type]);
     this.cameras.main.shake(70, 0.004);
@@ -504,6 +509,11 @@ export class GameScene extends Scene {
     if (!this.player.getDrill()) this.revealAround(pos.x, pos.y);
     this.updateDrillEffects();
     this.drawNetworks(networks);
+    sounds.update({
+      driving: this.player.isDriving(),
+      flying: this.player.isFlying(),
+      drilling: this.player.getDrill()?.progress ?? null,
+    });
     this.updateHud(powered, 1 / this.clockRate(0, playerDepth));
   }
 

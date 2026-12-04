@@ -35,6 +35,7 @@ export class Player {
   /** True during a frame in which the vehicle drove, flew or drilled. Only then does the battery drain. */
   private working = false;
   private flying = false;
+  private driving = false;
 
   private battery = 100;
   private readonly MAX_BATTERY = 100;
@@ -85,6 +86,7 @@ export class Player {
     const movingUp = this.cursors.up.isDown || this.wasd.W.isDown;
     const movingDown = this.cursors.down.isDown || this.wasd.S.isDown;
     this.flying = false;
+    this.driving = false;
 
     if (this.drill) {
       const { dx, dy } = this.drill;
@@ -99,6 +101,7 @@ export class Player {
     const deltaSeconds = delta / 1000;
     const grounded = body.blocked.down;
     this.working = movingLeft || movingRight;
+    this.driving = this.working && grounded;
 
     if (movingLeft) body.setVelocityX(-tweaks.moveSpeed);
     else if (movingRight) body.setVelocityX(tweaks.moveSpeed);
@@ -200,6 +203,10 @@ export class Player {
 
   isFlying(): boolean {
     return this.flying;
+  }
+
+  isDriving(): boolean {
+    return this.driving;
   }
 
   getBattery(): number {
