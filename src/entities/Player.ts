@@ -1,6 +1,6 @@
 import Phaser, { Physics, Input } from "phaser";
 import type { Scene } from "phaser";
-import { TileType, WORLD_CONFIG } from "../types/index.ts";
+import { TileType, WORLD_CONFIG, layerOf } from "../types/index.ts";
 import type { TileGenerator } from "../world/TileGenerator.ts";
 import { tweaks } from "../tweaks.ts";
 
@@ -42,6 +42,7 @@ export class Player {
 
   private coal = 6;
   private iron = 0;
+  private drillLevel = 0;
 
   constructor(scene: Scene, x: number, y: number, tileGenerator: TileGenerator) {
     this.tileGenerator = tileGenerator;
@@ -145,8 +146,26 @@ export class Player {
       // Sideways the vehicle keeps its height; down it sinks into the block.
       toY: dy === 0 ? this.sprite.y : (tileY + 0.5) * tileSize,
       elapsed: 0,
-      duration: tweaks.drillSeconds * 1000,
+      duration: this.drillSecondsFor(tileY) * 1000,
     };
+  }
+
+  /**
+   * Each layer harder than the drill multiplies the time by the hardness factor, so two layers
+   * ahead is a wall. Each level the drill is ahead of the rock cuts a quarter off.
+   */
+  drillSecondsFor(tileY: number): number {
+    const lead = layerOf(tileY) - this.drillLevel;
+    const factor = lead > 0 ? Math.pow(tweaks.hardnessFactor, lead) : Math.pow(0.75, -lead);
+    return tweaks.drillSeconds * factor;
+  }
+
+  getDrillLevel(): number {
+    return this.drillLevel;
+  }
+
+  upgradeDrill(): void {
+    this.drillLevel++;
   }
 
   /** Letting go of the key backs the vehicle out; the block stays whole. */

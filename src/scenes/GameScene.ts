@@ -3,7 +3,7 @@ import { TileGenerator } from "../world/TileGenerator.ts";
 import { Player } from "../entities/Player.ts";
 import { Station } from "../entities/Station.ts";
 import { Antenna } from "../entities/Antenna.ts";
-import { TileType, TILE_COLORS, WORLD_CONFIG } from "../types/index.ts";
+import { TileType, TILE_COLORS, WORLD_CONFIG, layerOf, tileTexture } from "../types/index.ts";
 import { tweaks } from "../tweaks.ts";
 import { sounds } from "../audio.ts";
 
@@ -48,6 +48,7 @@ export class GameScene extends Scene {
   private networkLines!: GameObjects.Graphics;
   private buildKey: Input.Keyboard.Key | null = null;
   private antennaKey: Input.Keyboard.Key | null = null;
+  private upgradeKey: Input.Keyboard.Key | null = null;
   private restartKey: Input.Keyboard.Key | null = null;
   private spawn = { x: 0, y: 0 };
   private tileSprites: Map<string, Physics.Arcade.Sprite> = new Map();
@@ -123,6 +124,7 @@ export class GameScene extends Scene {
 
     this.buildKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.B) ?? null;
     this.antennaKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.N) ?? null;
+    this.upgradeKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.U) ?? null;
     this.input.keyboard?.on("keydown", () => sounds.unlock());
     this.restartKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.R) ?? null;
 
@@ -153,6 +155,9 @@ export class GameScene extends Scene {
         battery: round(this.player.getBattery()),
         coal: this.player.getCoal(),
         iron: this.player.getIron(),
+        drillLevel: this.player.getDrillLevel(),
+        layer: layerOf(Math.floor(pos.y / tileSize)),
+        secondsPerBlockBelow: round(this.player.drillSecondsFor(Math.floor(pos.y / tileSize) + 1)),
         drilling: this.player.getDrill(),
         inReachOfNetworks: networks.flatMap((network, i) =>
           network.members.some((member) => member.reaches(pos.x, pos.y)) ? [i] : [],
@@ -291,6 +296,21 @@ export class GameScene extends Scene {
     if (!this.canBuild(tweaks.antennaCostInIron)) return;
     const pos = this.player.getPosition();
     this.antennas.push(new Antenna(this, pos.x, pos.y));
+  }
+
+  /** At a station, U spends iron for the next drill level; each level costs more. */
+  private tryUpgradeDrill(): void {
+    const pos = this.player.getPosition();
+    if (!this.stations.some((station) => station.isPlayerInRange(pos.x, pos.y))) return;
+    const cost = tweaks.upgradeIronPerLevel * (this.player.getDrillLevel() + 1);
+    if (this.player.getIron() < cost) {
+      this.showFloatingText(`need ${cost} iron`, 0xff4444);
+      return;
+    }
+    this.player.spendIron(cost);
+    this.player.upgradeDrill();
+    this.showFloatingText(`drill ${this.player.getDrillLevel() + 1}`, 0x66ddff);
+    sounds.pickup(440);
   }
 
   private buildings(): Building[] {
@@ -444,7 +464,7 @@ export class GameScene extends Scene {
     const key = `${tx},${ty}`;
     if (this.revealed.has(key)) return;
     this.revealed.add(key);
-    this.tileSprites.get(key)?.setTexture(`tile_${this.tileGenerator.getTile(tx, ty)}`);
+    this.tileSprites.get(key)?.setTexture(tileTexture(this.tileGenerator.getTile(tx, ty), ty));
   }
 
   private createUI(): void {
@@ -476,6 +496,7 @@ export class GameScene extends Scene {
     this.player.update(time, delta);
     if (this.buildKey && Input.Keyboard.JustDown(this.buildKey)) this.tryBuildStation();
     if (this.antennaKey && Input.Keyboard.JustDown(this.antennaKey)) this.tryBuildAntenna();
+    if (this.upgradeKey && Input.Keyboard.JustDown(this.upgradeKey)) this.tryUpgradeDrill();
 
     // Each station runs on the clock of its own depth, seen from the player's depth.
     const playerDepth = this.getPlayerDepthTiles();
@@ -524,7 +545,9 @@ export class GameScene extends Scene {
     this.batteryFill.width = BATTERY_BAR_WIDTH * level;
     this.batteryFill.fillColor = powered ? 0x44ddff : level > 0.5 ? 0x00ff00 : level > 0.25 ? 0xffff00 : 0xff3333;
     this.strandedText.setVisible(level === 0 && !powered);
-    this.inventoryText.setText(`Coal ${this.player.getCoal()}  Iron ${this.player.getIron()}`);
+    this.inventoryText.setText(
+      `Coal ${this.player.getCoal()}  Iron ${this.player.getIron()}  Drill ${this.player.getDrillLevel() + 1}`,
+    );
     this.dilationText.setText(`Time x${dilation.toFixed(2)}`);
   }
 

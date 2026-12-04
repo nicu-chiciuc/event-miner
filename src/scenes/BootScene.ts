@@ -1,5 +1,5 @@
 import { Scene } from "phaser";
-import { TileType, TILE_COLORS, WORLD_CONFIG } from "../types/index.ts";
+import { LAYER_COLORS, TileType, TILE_COLORS, WORLD_CONFIG } from "../types/index.ts";
 
 export class BootScene extends Scene {
   constructor() {
@@ -86,6 +86,27 @@ export class BootScene extends Scene {
       graphics.generateTexture(key, size, size);
       graphics.destroy();
     }
+
+    // Dirt of each rock layer, darker and colder going down, with more cracks in the harder rock
+    LAYER_COLORS.forEach((color, layer) => {
+      const graphics = this.add.graphics();
+      graphics.fillStyle(color, 1);
+      graphics.fillRect(0, 0, size, size);
+      graphics.fillStyle(0x000000, 0.2);
+      graphics.fillRect(0, 0, size, 2);
+      graphics.fillRect(0, 0, 2, size);
+      graphics.fillStyle(0x000000, 0.3);
+      graphics.fillRect(size - 2, 0, 2, size);
+      graphics.fillRect(0, size - 2, size, 2);
+      graphics.lineStyle(1, 0x000000, 0.25);
+      for (let i = 0; i < layer; i++) {
+        const x = 6 + ((i * 17) % (size - 12));
+        const y = 6 + ((i * 29) % (size - 12));
+        graphics.lineBetween(x, y, x + 6, y + 4);
+      }
+      graphics.generateTexture(`tile_dirt_${layer}`, size, size);
+      graphics.destroy();
+    });
   }
 
   private addOreSpeckles(

@@ -7,6 +7,8 @@ export const tweaks = {
   zoom: 1,
   volume: 0.5,
   drillSeconds: 0.5,
+  hardnessFactor: 4,
+  upgradeIronPerLevel: 3,
   stationSecondsPerCoal: 5,
   energyPerCoal: 25,
   stationTank: 100,
@@ -22,7 +24,7 @@ export const tweaks = {
 };
 
 const defaults = { ...tweaks };
-const storageKey = "event-miner-tweaks-v5";
+const storageKey = "event-miner-tweaks-v6";
 
 try {
   Object.assign(tweaks, JSON.parse(localStorage.getItem(storageKey) ?? "{}"));
@@ -45,6 +47,8 @@ export function createTweaksPanel(): void {
   gui.add(tweaks, "zoom", 0.4, 2, 0.05).name("zoom");
   gui.add(tweaks, "volume", 0, 1, 0.05).name("volume");
   gui.add(tweaks, "drillSeconds", 0.05, 3, 0.05).name("drill s / block");
+  gui.add(tweaks, "hardnessFactor", 1, 10, 0.5).name("x time / layer above");
+  gui.add(tweaks, "upgradeIronPerLevel", 0, 20, 1).name("upgrade iron / level");
   gui.add(tweaks, "stationSecondsPerCoal", 0.5, 60, 0.5).name("station s / coal");
   gui.add(tweaks, "energyPerCoal", 1, 100, 1).name("energy / coal");
   gui.add(tweaks, "stationTank", 10, 500, 10).name("station tank");
