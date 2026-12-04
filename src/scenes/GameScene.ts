@@ -2,16 +2,29 @@ import { Scene, GameObjects, Physics, Input, Scenes } from "phaser";
 import { TileGenerator } from "../world/TileGenerator.ts";
 import { Player } from "../entities/Player.ts";
 import { Station } from "../entities/Station.ts";
+import { Antenna } from "../entities/Antenna.ts";
 import { TileType, TILE_COLORS, WORLD_CONFIG } from "../types/index.ts";
 import { tweaks } from "../tweaks.ts";
 
 const BATTERY_BAR_WIDTH = 150;
 
+type Building = Station | Antenna;
+
+/** Buildings joined through overlapping radii. Their station tanks act as one pool. */
+interface Network {
+  members: Building[];
+  stations: Station[];
+  energy: number;
+}
+
 export class GameScene extends Scene {
   private tileGenerator!: TileGenerator;
   private player!: Player;
   private stations: Station[] = [];
+  private antennas: Antenna[] = [];
+  private networkLines!: GameObjects.Graphics;
   private buildKey: Input.Keyboard.Key | null = null;
+  private antennaKey: Input.Keyboard.Key | null = null;
   private restartKey: Input.Keyboard.Key | null = null;
   private tileSprites: Map<string, Physics.Arcade.Sprite> = new Map();
   private tileGroup!: Physics.Arcade.StaticGroup;
@@ -21,7 +34,7 @@ export class GameScene extends Scene {
 
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private creatingUi = false;
-  private coalText!: GameObjects.Text;
+  private inventoryText!: GameObjects.Text;
   private batteryFill!: GameObjects.Rectangle;
   private dilationText!: GameObjects.Text;
   private strandedText!: GameObjects.Text;
@@ -32,6 +45,7 @@ export class GameScene extends Scene {
 
   create(): void {
     this.stations = [];
+    this.antennas = [];
     this.tileSprites = new Map();
     this.revealed = new Set();
     this.drilledTile = null;
@@ -69,6 +83,7 @@ export class GameScene extends Scene {
     this.player.setTileMinedCallback(this.onTileMined.bind(this));
     this.player.setInteractCallback(this.onPlayerInteract.bind(this));
 
+    this.networkLines = this.add.graphics().setDepth(3);
     this.stations.push(
       new Station(this, (Math.floor(WORLD_CONFIG.width / 2) + 3) * tileSize + tileSize / 2, surfaceY - 20, 0, 5, tweaks.stationTank),
     );
@@ -87,6 +102,7 @@ export class GameScene extends Scene {
       .setDepth(8);
 
     this.buildKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.B) ?? null;
+    this.antennaKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.N) ?? null;
     this.restartKey = this.input.keyboard?.addKey(Input.Keyboard.KeyCodes.R) ?? null;
 
     this.cameras.main.startFollow(this.player.getSprite(), true, 0.1, 0.1);
@@ -178,21 +194,82 @@ export class GameScene extends Scene {
     if (type === TileType.COAL) {
       this.player.addCoal();
       this.showFloatingText("+1 coal", 0xffcc66);
+    } else if (type === TileType.IRON) {
+      this.player.addIron();
+      this.showFloatingText("+1 iron", 0xd9824a);
     }
     this.showMineEffect(x, y, TILE_COLORS[type]);
     this.cameras.main.shake(70, 0.004);
   }
 
-  private tryBuildStation(): void {
+  /** Spends iron for a building where the vehicle stands, if there is room and enough iron. */
+  private canBuild(cost: number): boolean {
     const pos = this.player.getPosition();
-    const cost = tweaks.stationCostInCoal;
-    if (this.stations.some((station) => station.isPlayerInRange(pos.x, pos.y, 96))) return;
-    if (this.player.getCoal() < cost) {
-      this.showFloatingText(`need ${cost} coal`, 0xff4444);
-      return;
+    if (this.buildings().some((building) => building.isPlayerInRange(pos.x, pos.y, 60))) return false;
+    if (this.player.getIron() < cost) {
+      this.showFloatingText(`need ${cost} iron`, 0xff4444);
+      return false;
     }
-    this.player.spendCoal(cost);
+    this.player.spendIron(cost);
+    return true;
+  }
+
+  private tryBuildStation(): void {
+    if (!this.canBuild(tweaks.stationCostInIron)) return;
+    const pos = this.player.getPosition();
     this.stations.push(new Station(this, pos.x, pos.y - 10, this.getPlayerDepthTiles(), 0, 0));
+  }
+
+  private tryBuildAntenna(): void {
+    if (!this.canBuild(tweaks.antennaCostInIron)) return;
+    const pos = this.player.getPosition();
+    this.antennas.push(new Antenna(this, pos.x, pos.y));
+  }
+
+  private buildings(): Building[] {
+    return [...this.stations, ...this.antennas];
+  }
+
+  /** Groups buildings whose centres lie within one radius of each other, through any chain of links. */
+  private networks(): Network[] {
+    const all = this.buildings();
+    const seen = new Set<Building>();
+    const result: Network[] = [];
+    for (const start of all) {
+      if (seen.has(start)) continue;
+      seen.add(start);
+      const members: Building[] = [start];
+      for (let i = 0; i < members.length; i++) {
+        const current = members[i];
+        for (const other of all) {
+          if (!seen.has(other) && current.reaches(other.x, other.y)) {
+            seen.add(other);
+            members.push(other);
+          }
+        }
+      }
+      const stations = members.filter((member) => member instanceof Station);
+      const energy = stations.reduce((sum, station) => sum + station.getEnergy(), 0);
+      result.push({ members, stations, energy });
+    }
+    return result;
+  }
+
+  /** A faint circle around each building, bright when its network holds energy, and a line per link. */
+  private drawNetworks(networks: Network[]): void {
+    const radius = tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
+    this.networkLines.clear();
+    for (const network of networks) {
+      const alpha = network.energy > 0 ? 0.35 : 0.1;
+      this.networkLines.lineStyle(2, 0x66ddff, alpha);
+      for (const member of network.members) this.networkLines.strokeCircle(member.x, member.y, radius);
+      this.networkLines.lineStyle(2, 0x66ddff, alpha * 2);
+      network.members.forEach((a, i) => {
+        for (const b of network.members.slice(i + 1)) {
+          if (a.reaches(b.x, b.y)) this.networkLines.lineBetween(a.x, a.y, b.x, b.y);
+        }
+      });
+    }
   }
 
   private onPlayerInteract(): void {
@@ -308,14 +385,14 @@ export class GameScene extends Scene {
 
     const batteryBack = this.add.rectangle(16, 16, BATTERY_BAR_WIDTH + 4, 18, 0x222222).setOrigin(0, 0);
     this.batteryFill = this.add.rectangle(18, 18, BATTERY_BAR_WIDTH, 14, 0x00ff00).setOrigin(0, 0);
-    this.coalText = this.add.text(16, 42, "", panel);
+    this.inventoryText = this.add.text(16, 42, "", panel);
     this.dilationText = this.add.text(16, 78, "", { ...panel, color: "#00ffff", fontStyle: "bold" });
     this.strandedText = this.add
       .text(this.scale.width / 2, this.scale.height / 2, "battery empty  R restarts", { ...panel, color: "#ff6666" })
       .setOrigin(0.5)
       .setVisible(false);
 
-    this.cameras.main.ignore([batteryBack, this.batteryFill, this.coalText, this.dilationText, this.strandedText]);
+    this.cameras.main.ignore([batteryBack, this.batteryFill, this.inventoryText, this.dilationText, this.strandedText]);
   }
 
   update(time: number, delta: number): void {
@@ -326,6 +403,7 @@ export class GameScene extends Scene {
     this.cameras.main.setZoom(tweaks.zoom);
     this.player.update(time, delta);
     if (this.buildKey && Input.Keyboard.JustDown(this.buildKey)) this.tryBuildStation();
+    if (this.antennaKey && Input.Keyboard.JustDown(this.antennaKey)) this.tryBuildAntenna();
 
     // Each station runs on the clock of its own depth, seen from the player's depth.
     const playerDepth = this.getPlayerDepthTiles();
@@ -335,15 +413,18 @@ export class GameScene extends Scene {
 
     const pos = this.player.getPosition();
     const seconds = delta / 1000;
-    const inReach = this.stations.filter((station) => station.reaches(pos.x, pos.y) && station.hasEnergy());
+    const networks = this.networks();
+    const inReach = networks.filter(
+      (network) => network.energy > 0 && network.members.some((member) => member.reaches(pos.x, pos.y)),
+    );
     const powered = inReach.length > 0;
     if (powered) {
-      // Charging empties the tanks of the stations in reach, the nearest first.
+      // Any building of a network charges the vehicle, and the energy comes from the network's tanks.
       let wanted = Math.min(
         tweaks.batteryChargePerSecond * seconds,
         this.player.getMaxBattery() - this.player.getBattery(),
       );
-      for (const station of inReach) {
+      for (const station of inReach.flatMap((network) => network.stations)) {
         if (wanted <= 0) break;
         const given = station.draw(wanted);
         this.player.chargeBattery(given);
@@ -357,6 +438,7 @@ export class GameScene extends Scene {
     // Mid-drill the vehicle is partly inside the block, so sight waits until it breaks through.
     if (!this.player.getDrill()) this.revealAround(pos.x, pos.y);
     this.updateDrillEffects();
+    this.drawNetworks(networks);
     this.updateHud(powered, 1 / this.clockRate(0, playerDepth));
   }
 
@@ -365,7 +447,7 @@ export class GameScene extends Scene {
     this.batteryFill.width = BATTERY_BAR_WIDTH * level;
     this.batteryFill.fillColor = powered ? 0x44ddff : level > 0.5 ? 0x00ff00 : level > 0.25 ? 0xffff00 : 0xff3333;
     this.strandedText.setVisible(level === 0 && !powered);
-    this.coalText.setText(`Coal ${this.player.getCoal()}`);
+    this.inventoryText.setText(`Coal ${this.player.getCoal()}  Iron ${this.player.getIron()}`);
     this.dilationText.setText(`Time x${dilation.toFixed(2)}`);
   }
 

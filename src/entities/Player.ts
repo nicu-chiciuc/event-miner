@@ -40,6 +40,7 @@ export class Player {
   private readonly MAX_BATTERY = 100;
 
   private coal = 6;
+  private iron = 0;
 
   constructor(scene: Scene, x: number, y: number, tileGenerator: TileGenerator) {
     this.tileGenerator = tileGenerator;
@@ -221,6 +222,18 @@ export class Player {
     this.coal++;
   }
 
+  addIron(): void {
+    this.iron++;
+  }
+
+  getIron(): number {
+    return this.iron;
+  }
+
+  spendIron(amount: number): void {
+    this.iron -= amount;
+  }
+
   getCoal(): number {
     return this.coal;
   }
@@ -229,10 +242,6 @@ export class Player {
     const deposited = this.coal;
     this.coal = 0;
     return deposited;
-  }
-
-  spendCoal(amount: number): void {
-    this.coal -= amount;
   }
 
   hasCoal(): boolean {

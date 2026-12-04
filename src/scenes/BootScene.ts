@@ -32,6 +32,18 @@ export class BootScene extends Scene {
     hidden.generateTexture("tile_hidden", WORLD_CONFIG.tileSize, WORLD_CONFIG.tileSize);
     hidden.destroy();
 
+    // Antenna: a mast with a dish on top
+    const antenna = this.add.graphics();
+    antenna.fillStyle(0x555566, 1);
+    antenna.fillRect(10, 8, 4, 32);
+    antenna.fillRect(4, 36, 16, 4);
+    antenna.fillStyle(0x99aacc, 1);
+    antenna.fillTriangle(2, 4, 22, 4, 12, 14);
+    antenna.fillStyle(0x66ddff, 1);
+    antenna.fillCircle(12, 4, 3);
+    antenna.generateTexture("antenna", 24, 40);
+    antenna.destroy();
+
     // Station building texture
     this.createRefineryTexture();
 
@@ -64,6 +76,10 @@ export class BootScene extends Scene {
         if (type === TileType.COAL) {
           graphics.fillStyle(0x1a1a1a, 1);
           this.addOreSpeckles(graphics, size, 4);
+        }
+        if (type === TileType.IRON) {
+          graphics.fillStyle(0xd9824a, 1);
+          this.addOreSpeckles(graphics, size, 5);
         }
       }
 

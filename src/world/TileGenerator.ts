@@ -36,6 +36,12 @@ export class TileGenerator {
       return TileType.COAL;
     }
 
+    // Iron starts a few blocks down, so building further means digging for it first
+    const ironChance = depth < 5 ? 0 : Math.min(0.1, 0.03 + (depth - 5) * 0.003);
+    if (Math.random() < ironChance) {
+      return TileType.IRON;
+    }
+
     // Default to dirt
     return TileType.DIRT;
   }

@@ -106,12 +106,10 @@ export class Station {
     this.tankBar.fillRect(left, top, TANK_BAR_WIDTH * level, 4);
   }
 
-  /** A faint edge at the power radius, plus one ring per second of this station's own clock while it burns. */
+  /** One ring per second of this station's own clock while it burns. */
   private drawRings(burning: boolean): void {
     const radius = tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
     this.rings.clear();
-    this.rings.lineStyle(2, 0x66ddff, this.tank > 0 ? 0.35 : 0.1);
-    this.rings.strokeCircle(this.x, this.y, radius);
     if (!burning) return;
     const phase = (this.burnTime % 1000) / 1000;
     this.rings.lineStyle(3, 0xffaa44, 0.6 * (1 - phase));
@@ -129,8 +127,8 @@ export class Station {
     return given;
   }
 
-  hasEnergy(): boolean {
-    return this.tank > 0;
+  getEnergy(): number {
+    return this.tank;
   }
 
   isPlayerInRange(px: number, py: number, range = 80): boolean {

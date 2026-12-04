@@ -9,7 +9,8 @@ export const tweaks = {
   stationSecondsPerCoal: 5,
   energyPerCoal: 25,
   stationTank: 100,
-  stationCostInCoal: 3,
+  stationCostInIron: 3,
+  antennaCostInIron: 1,
   powerRadiusTiles: 5,
   batteryChargePerSecond: 30,
   batteryDrainPerSecond: 4,
@@ -20,7 +21,7 @@ export const tweaks = {
 };
 
 const defaults = { ...tweaks };
-const storageKey = "event-miner-tweaks-v4";
+const storageKey = "event-miner-tweaks-v5";
 
 try {
   Object.assign(tweaks, JSON.parse(localStorage.getItem(storageKey) ?? "{}"));
@@ -45,7 +46,8 @@ export function createTweaksPanel(): void {
   gui.add(tweaks, "stationSecondsPerCoal", 0.5, 60, 0.5).name("station s / coal");
   gui.add(tweaks, "energyPerCoal", 1, 100, 1).name("energy / coal");
   gui.add(tweaks, "stationTank", 10, 500, 10).name("station tank");
-  gui.add(tweaks, "stationCostInCoal", 0, 20, 1).name("station cost");
+  gui.add(tweaks, "stationCostInIron", 0, 20, 1).name("station iron");
+  gui.add(tweaks, "antennaCostInIron", 0, 20, 1).name("antenna iron");
   gui.add(tweaks, "powerRadiusTiles", 1, 15, 0.5).name("power radius");
   gui.add(tweaks, "batteryChargePerSecond", 0, 100, 1).name("charge / s");
   gui.add(tweaks, "batteryDrainPerSecond", 0, 30, 0.5).name("drain / s working");
