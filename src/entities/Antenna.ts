@@ -15,6 +15,12 @@ export class Antenna {
     this.sprite = scene.add.sprite(x, y - 10, "antenna").setDepth(5);
   }
 
+  /** The area the drawn mast covers. */
+  bounds(): { left: number; top: number; right: number; bottom: number } {
+    const { x, y, width, height } = this.sprite.getBounds();
+    return { left: x, top: y, right: x + width, bottom: y + height };
+  }
+
   reaches(px: number, py: number): boolean {
     return Math.hypot(px - this.x, py - this.y) < tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
   }

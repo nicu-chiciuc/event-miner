@@ -19,12 +19,20 @@ declare global {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Two buildings connect when their circles touch or overlap. */
-function linked(a: Building, b: Building): boolean {
-  return Math.hypot(a.x - b.x, a.y - b.y) <= 2 * tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
+/** True when any part of `building` lies inside the circle of `source`. */
+function touchesCircle(source: Building, building: Building): boolean {
+  const { left, top, right, bottom } = building.bounds();
+  const nearestX = Math.max(left, Math.min(source.x, right));
+  const nearestY = Math.max(top, Math.min(source.y, bottom));
+  return Math.hypot(source.x - nearestX, source.y - nearestY) < tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
 }
 
-/** Buildings joined through overlapping circles. Their station tanks act as one pool. */
+/** Two buildings connect when any part of one is inside the other's circle. */
+function linked(a: Building, b: Building): boolean {
+  return touchesCircle(a, b) || touchesCircle(b, a);
+}
+
+/** Linked buildings. Their station tanks act as one pool. */
 interface Network {
   members: Building[];
   stations: Station[];
@@ -287,7 +295,7 @@ export class GameScene extends Scene {
     return [...this.stations, ...this.antennas];
   }
 
-  /** Groups buildings whose circles overlap, through any chain of links. */
+  /** Groups linked buildings, through any chain of links. */
   private networks(): Network[] {
     const all = this.buildings();
     const seen = new Set<Building>();

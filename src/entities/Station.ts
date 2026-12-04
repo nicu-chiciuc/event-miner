@@ -116,6 +116,12 @@ export class Station {
     this.rings.strokeCircle(this.x, this.y, radius * phase);
   }
 
+  /** The area the drawn building covers. */
+  bounds(): { left: number; top: number; right: number; bottom: number } {
+    const { x, y, width, height } = this.sprite.getBounds();
+    return { left: x, top: y, right: x + width, bottom: y + height };
+  }
+
   reaches(px: number, py: number): boolean {
     return Math.hypot(px - this.x, py - this.y) < tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
   }
