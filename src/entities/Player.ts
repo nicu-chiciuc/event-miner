@@ -4,6 +4,17 @@ import { TileType, WORLD_CONFIG } from "../types/index.ts";
 import type { TileGenerator } from "../world/TileGenerator.ts";
 import { tweaks } from "../tweaks.ts";
 
+interface Drill {
+  tileX: number;
+  tileY: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  elapsed: number;
+  duration: number;
+}
+
 export class Player {
   private sprite: Physics.Arcade.Sprite;
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
@@ -15,41 +26,31 @@ export class Player {
   } | null = null;
   private interactKey: Input.Keyboard.Key | null = null;
   private tileGenerator: TileGenerator;
-  private onTileMined: ((x: number, y: number, type: TileType) => void) | null =
-    null;
+  private onTileMined: ((x: number, y: number, type: TileType) => void) | null = null;
   private onInteract: (() => void) | null = null;
 
-  private lastMineTime = 0;
+  private drill: Drill | null = null;
 
-  // Flight fuel system
-  private fuel = 100;
-  private readonly MAX_FUEL = 100;
+  private battery = 100;
+  private readonly MAX_BATTERY = 100;
 
-  // Coal inventory
   private coal = 6;
 
-  constructor(
-    scene: Scene,
-    x: number,
-    y: number,
-    tileGenerator: TileGenerator
-  ) {
+  constructor(scene: Scene, x: number, y: number, tileGenerator: TileGenerator) {
     this.tileGenerator = tileGenerator;
 
-    // Create player sprite
     this.sprite = scene.physics.add.sprite(x, y, "player");
     this.sprite.setCollideWorldBounds(false);
     this.sprite.setBounce(0);
     this.sprite.setDragX(800);
+    this.sprite.setDepth(10);
 
     // Small hitbox for easy movement through 1-tile gaps
     const hitboxSize = 20;
-    const offsetX = (48 - hitboxSize) / 2;
-    const offsetY = (48 - hitboxSize) / 2;
+    const offset = (48 - hitboxSize) / 2;
     this.sprite.body?.setSize(hitboxSize, hitboxSize);
-    this.sprite.body?.setOffset(offsetX, offsetY);
+    this.sprite.body?.setOffset(offset, offset);
 
-    // Setup controls
     if (scene.input.keyboard) {
       this.cursors = scene.input.keyboard.createCursorKeys();
       this.wasd = {
@@ -62,9 +63,7 @@ export class Player {
     }
   }
 
-  setTileMinedCallback(
-    callback: (x: number, y: number, type: TileType) => void
-  ): void {
+  setTileMinedCallback(callback: (x: number, y: number, type: TileType) => void): void {
     this.onTileMined = callback;
   }
 
@@ -72,8 +71,13 @@ export class Player {
     this.onInteract = callback;
   }
 
-  update(time: number, delta: number): void {
+  update(_time: number, delta: number): void {
     if (!this.cursors || !this.wasd) return;
+
+    if (this.drill) {
+      this.advanceDrill(delta);
+      return;
+    }
 
     const body = this.sprite.body as Physics.Arcade.Body;
     const deltaSeconds = delta / 1000;
@@ -82,65 +86,79 @@ export class Player {
     const movingRight = this.cursors.right.isDown || this.wasd.D.isDown;
     const movingUp = this.cursors.up.isDown || this.wasd.W.isDown;
     const movingDown = this.cursors.down.isDown || this.wasd.S.isDown;
+    const grounded = body.blocked.down;
 
-    // Horizontal movement
-    if (movingLeft) {
-      body.setVelocityX(-tweaks.moveSpeed);
-    } else if (movingRight) {
-      body.setVelocityX(tweaks.moveSpeed);
-    }
+    if (movingLeft) body.setVelocityX(-tweaks.moveSpeed);
+    else if (movingRight) body.setVelocityX(tweaks.moveSpeed);
 
-    // Holding down slides the vehicle to the centre of its column, so it drops into the shaft
-    // instead of resting on the edge of the next tile.
-    if (movingDown && !movingLeft && !movingRight) {
-      const tileSize = WORLD_CONFIG.tileSize;
-      const columnCentre = (Math.floor(this.sprite.x / tileSize) + 0.5) * tileSize;
-      body.setVelocityX((columnCentre - this.sprite.x) * 12);
-    }
-
-    // Flying (uses fuel)
-    if (movingUp && this.fuel > 0) {
+    if (movingUp && this.battery > 0) {
       body.setVelocityY(-tweaks.flyThrust);
-      this.fuel = Math.max(0, this.fuel - tweaks.fuelPerSecond * deltaSeconds);
+      this.drainBattery(tweaks.batteryPerSecondFlying * deltaSeconds);
     }
 
-    // Mining
-    if (movingDown && time > this.lastMineTime + tweaks.mineCooldownMs) {
-      this.tryMine(0, 1, time);
-    }
-    if (time > this.lastMineTime + tweaks.mineCooldownMs) {
-      if (movingLeft) {
-        this.tryMine(-1, 0, time);
-      } else if (movingRight) {
-        this.tryMine(1, 0, time);
-      }
+    // Drilling, as in Motherload: only from the ground, down or into a wall you push against.
+    if (grounded && this.battery > 0 && !movingUp) {
+      if (movingDown && !movingLeft && !movingRight) this.startDrill(0, 1);
+      else if (movingLeft && body.blocked.left) this.startDrill(-1, 0);
+      else if (movingRight && body.blocked.right) this.startDrill(1, 0);
     }
 
-    // Interact
     if (this.interactKey && Phaser.Input.Keyboard.JustDown(this.interactKey)) {
-      if (this.onInteract) {
-        this.onInteract();
-      }
+      this.onInteract?.();
     }
   }
 
-  private tryMine(dx: number, dy: number, time: number): void {
+  private startDrill(dx: number, dy: number): void {
     const tileSize = WORLD_CONFIG.tileSize;
-    const playerTileX = Math.floor(this.sprite.x / tileSize);
-    const playerTileY = Math.floor(this.sprite.y / tileSize);
-    const targetX = playerTileX + dx;
-    const targetY = playerTileY + dy;
+    const tileX = Math.floor(this.sprite.x / tileSize) + dx;
+    const tileY = Math.floor(this.sprite.y / tileSize) + dy;
+    if (this.tileGenerator.getTile(tileX, tileY) === TileType.AIR) return;
 
-    const tileType = this.tileGenerator.getTile(targetX, targetY);
+    const body = this.sprite.body as Physics.Arcade.Body;
+    body.setVelocity(0, 0);
+    body.enable = false;
+    this.drill = {
+      tileX,
+      tileY,
+      fromX: this.sprite.x,
+      fromY: this.sprite.y,
+      toX: (tileX + 0.5) * tileSize,
+      // Sideways the vehicle keeps its height; down it sinks into the block.
+      toY: dy === 0 ? this.sprite.y : (tileY + 0.5) * tileSize,
+      elapsed: 0,
+      duration: tweaks.drillSeconds * 1000,
+    };
+    this.drainBattery(tweaks.batteryPerDrill);
+  }
 
-    if (tileType !== TileType.AIR) {
-      this.tileGenerator.setTile(targetX, targetY, TileType.AIR);
-      this.lastMineTime = time;
+  private advanceDrill(delta: number): void {
+    const drill = this.drill;
+    if (!drill) return;
+    drill.elapsed += delta;
+    const progress = Math.min(1, drill.elapsed / drill.duration);
+    // The vehicle bites in slowly, then breaks through.
+    const eased = progress * progress;
+    const shake = progress < 1 ? (Math.random() - 0.5) * 3 : 0;
+    this.sprite.setPosition(
+      drill.fromX + (drill.toX - drill.fromX) * eased + shake,
+      drill.fromY + (drill.toY - drill.fromY) * eased,
+    );
+    if (progress < 1) return;
 
-      if (this.onTileMined) {
-        this.onTileMined(targetX, targetY, tileType);
-      }
-    }
+    const type = this.tileGenerator.getTile(drill.tileX, drill.tileY);
+    this.tileGenerator.setTile(drill.tileX, drill.tileY, TileType.AIR);
+    this.drill = null;
+    const body = this.sprite.body as Physics.Arcade.Body;
+    body.enable = true;
+    body.reset(drill.toX, drill.toY);
+    this.onTileMined?.(drill.tileX, drill.tileY, type);
+  }
+
+  /** The block being drilled and how far along, for the scene's effects. */
+  getDrill(): { tileX: number; tileY: number; progress: number } | null {
+    if (!this.drill) return null;
+    const { tileX, tileY, elapsed, duration } = this.drill;
+    return { tileX, tileY, progress: Math.min(1, elapsed / duration) };
   }
 
   getSprite(): Physics.Arcade.Sprite {
@@ -151,12 +169,20 @@ export class Player {
     return { x: this.sprite.x, y: this.sprite.y };
   }
 
-  getFuel(): number {
-    return this.fuel;
+  getBattery(): number {
+    return this.battery;
   }
 
-  getMaxFuel(): number {
-    return this.MAX_FUEL;
+  getMaxBattery(): number {
+    return this.MAX_BATTERY;
+  }
+
+  chargeBattery(amount: number): void {
+    this.battery = Math.min(this.MAX_BATTERY, this.battery + amount);
+  }
+
+  drainBattery(amount: number): void {
+    this.battery = Math.max(0, this.battery - amount);
   }
 
   addCoal(): void {
@@ -179,9 +205,5 @@ export class Player {
 
   hasCoal(): boolean {
     return this.coal > 0;
-  }
-
-  addFuel(amount: number): void {
-    this.fuel = Math.min(this.MAX_FUEL, this.fuel + amount);
   }
 }

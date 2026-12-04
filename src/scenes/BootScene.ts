@@ -25,7 +25,7 @@ export class BootScene extends Scene {
     // Create player texture
     this.createPlayerTexture();
 
-    // Create refinery texture
+    // Station building texture
     this.createRefineryTexture();
 
     // Start the game scene
