@@ -10,7 +10,21 @@ const BATTERY_BAR_WIDTH = 150;
 
 type Building = Station | Antenna;
 
-/** Buildings joined through overlapping radii. Their station tanks act as one pool. */
+declare global {
+  interface Window {
+    /** Read-only view of the running game, for the browser console and tests. */
+    eventMiner?: { state: () => unknown };
+  }
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/** Two buildings connect when their circles touch or overlap. */
+function linked(a: Building, b: Building): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) <= 2 * tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
+}
+
+/** Buildings joined through overlapping circles. Their station tanks act as one pool. */
 interface Network {
   members: Building[];
   stations: Station[];
@@ -113,6 +127,49 @@ export class GameScene extends Scene {
     this.creatingUi = true;
     this.createUI();
     this.creatingUi = false;
+
+    window.eventMiner = { state: () => this.snapshot() };
+  }
+
+  /** Everything that decides what happens next, in tiles and plain numbers. */
+  private snapshot() {
+    const tileSize = WORLD_CONFIG.tileSize;
+    const pos = this.player.getPosition();
+    const playerDepth = this.getPlayerDepthTiles();
+    const networks = this.networks();
+    const networkOf = (building: Building) => networks.findIndex((network) => network.members.includes(building));
+    const tile = (x: number, y: number) => ({ tileX: round(x / tileSize), tileY: round(y / tileSize) });
+    return {
+      player: {
+        ...tile(pos.x, pos.y),
+        depthTiles: round(playerDepth),
+        battery: round(this.player.getBattery()),
+        coal: this.player.getCoal(),
+        iron: this.player.getIron(),
+        drilling: this.player.getDrill(),
+        inReachOfNetworks: networks.flatMap((network, i) =>
+          network.members.some((member) => member.reaches(pos.x, pos.y)) ? [i] : [],
+        ),
+      },
+      surfaceTimeRate: round(1 / this.clockRate(0, playerDepth)),
+      networks: networks.map((network, i) => ({
+        id: i,
+        energy: round(network.energy),
+        stations: network.stations.length,
+        antennas: network.members.length - network.stations.length,
+      })),
+      stations: this.stations.map((station) => ({
+        ...tile(station.x, station.y),
+        depthTiles: round(station.depthTiles),
+        network: networkOf(station),
+        coal: station.getCoal(),
+        tank: round(station.getEnergy()),
+        burning: station.isBurning(),
+        clockRate: round(this.clockRate(station.depthTiles, playerDepth)),
+      })),
+      antennas: this.antennas.map((antenna) => ({ ...tile(antenna.x, antenna.y), network: networkOf(antenna) })),
+      tweaks: { ...tweaks },
+    };
   }
 
   private createParallaxBackground(worldWidth: number): void {
@@ -230,7 +287,7 @@ export class GameScene extends Scene {
     return [...this.stations, ...this.antennas];
   }
 
-  /** Groups buildings whose centres lie within one radius of each other, through any chain of links. */
+  /** Groups buildings whose circles overlap, through any chain of links. */
   private networks(): Network[] {
     const all = this.buildings();
     const seen = new Set<Building>();
@@ -242,7 +299,7 @@ export class GameScene extends Scene {
       for (let i = 0; i < members.length; i++) {
         const current = members[i];
         for (const other of all) {
-          if (!seen.has(other) && current.reaches(other.x, other.y)) {
+          if (!seen.has(other) && linked(current, other)) {
             seen.add(other);
             members.push(other);
           }
@@ -266,7 +323,7 @@ export class GameScene extends Scene {
       this.networkLines.lineStyle(2, 0x66ddff, alpha * 2);
       network.members.forEach((a, i) => {
         for (const b of network.members.slice(i + 1)) {
-          if (a.reaches(b.x, b.y)) this.networkLines.lineBetween(a.x, a.y, b.x, b.y);
+          if (linked(a, b)) this.networkLines.lineBetween(a.x, a.y, b.x, b.y);
         }
       });
     }

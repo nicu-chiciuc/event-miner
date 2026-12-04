@@ -91,7 +91,7 @@ export class Station {
   }
 
   /** Burning while there is coal to burn and room in the tank. */
-  private isBurning(): boolean {
+  isBurning(): boolean {
     return this.tank < tweaks.stationTank && (this.burnLeft > 0 || this.coal > 0);
   }
 
@@ -125,6 +125,10 @@ export class Station {
     const given = Math.min(amount, this.tank);
     this.tank -= given;
     return given;
+  }
+
+  getCoal(): number {
+    return this.coal;
   }
 
   getEnergy(): number {
