@@ -49,6 +49,7 @@ export class GameScene extends Scene {
   private buildKey: Input.Keyboard.Key | null = null;
   private antennaKey: Input.Keyboard.Key | null = null;
   private restartKey: Input.Keyboard.Key | null = null;
+  private spawn = { x: 0, y: 0 };
   private tileSprites: Map<string, Physics.Arcade.Sprite> = new Map();
   private tileGroup!: Physics.Arcade.StaticGroup;
   private drillDust!: GameObjects.Particles.ParticleEmitter;
@@ -96,12 +97,8 @@ export class GameScene extends Scene {
 
     const tileSize = WORLD_CONFIG.tileSize;
     const surfaceY = WORLD_CONFIG.surfaceLevel * tileSize;
-    this.player = new Player(
-      this,
-      (WORLD_CONFIG.width / 2) * tileSize,
-      surfaceY - tileSize,
-      this.tileGenerator,
-    );
+    this.spawn = { x: (WORLD_CONFIG.width / 2) * tileSize, y: surfaceY - tileSize };
+    this.player = new Player(this, this.spawn.x, this.spawn.y, this.tileGenerator);
     this.physics.add.collider(this.player.getSprite(), this.tileGroup);
     this.player.setTileMinedCallback(this.onTileMined.bind(this));
     this.player.setInteractCallback(this.onPlayerInteract.bind(this));
@@ -458,7 +455,7 @@ export class GameScene extends Scene {
     this.inventoryText = this.add.text(16, 42, "", panel);
     this.dilationText = this.add.text(16, 78, "", { ...panel, color: "#00ffff", fontStyle: "bold" });
     this.strandedText = this.add
-      .text(this.scale.width / 2, this.scale.height / 2, "battery empty  R restarts", { ...panel, color: "#ff6666" })
+      .text(this.scale.width / 2, this.scale.height / 2, "battery empty  R returns to base", { ...panel, color: "#ff6666" })
       .setOrigin(0.5)
       .setVisible(false);
 
@@ -466,9 +463,14 @@ export class GameScene extends Scene {
   }
 
   update(time: number, delta: number): void {
+    // Stranded, R tows the vehicle home with its cargo; otherwise R starts a new world.
     if (this.restartKey && Input.Keyboard.JustDown(this.restartKey)) {
-      this.scene.restart();
-      return;
+      if (this.strandedText.visible) {
+        this.player.teleport(this.spawn.x, this.spawn.y);
+      } else {
+        this.scene.restart();
+        return;
+      }
     }
     this.cameras.main.setZoom(tweaks.zoom);
     this.player.update(time, delta);

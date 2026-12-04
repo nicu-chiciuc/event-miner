@@ -182,6 +182,14 @@ export class Player {
     this.onTileMined?.(drill.tileX, drill.tileY, type);
   }
 
+  /** Puts the vehicle at a point, standing still, keeping its cargo. */
+  teleport(x: number, y: number): void {
+    this.drill = null;
+    const body = this.sprite.body as Physics.Arcade.Body;
+    body.enable = true;
+    body.reset(x, y);
+  }
+
   /** The block being drilled and how far along, for the scene's effects. */
   getDrill(): { tileX: number; tileY: number; progress: number } | null {
     if (!this.drill) return null;
