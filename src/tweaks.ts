@@ -2,7 +2,7 @@ import GUI from "lil-gui";
 
 /** Live-tunable numbers and mechanic switches. Saved in this browser, so a reload keeps them. */
 export const tweaks = {
-  deeperIsFaster: true,
+  deeperIsFaster: false,
   timeFactorPerTile: 1.1,
   zoom: 1,
   volume: 0.5,
