@@ -63,6 +63,7 @@ export class GameScene extends Scene {
   private batteryFill!: GameObjects.Rectangle;
   private dilationText!: GameObjects.Text;
   private strandedText!: GameObjects.Text;
+  private hintText!: GameObjects.Text;
 
   constructor() {
     super({ key: "GameScene" });
@@ -478,8 +479,11 @@ export class GameScene extends Scene {
       .text(this.scale.width / 2, this.scale.height / 2, "battery empty  R returns to base", { ...panel, color: "#ff6666" })
       .setOrigin(0.5)
       .setVisible(false);
+    this.hintText = this.add
+      .text(this.scale.width / 2, this.scale.height - 24, "", { ...panel, fontSize: "14px", color: "#dddddd" })
+      .setOrigin(0.5);
 
-    this.cameras.main.ignore([batteryBack, this.batteryFill, this.inventoryText, this.dilationText, this.strandedText]);
+    this.cameras.main.ignore([batteryBack, this.batteryFill, this.inventoryText, this.dilationText, this.strandedText, this.hintText]);
   }
 
   update(time: number, delta: number): void {
@@ -540,11 +544,32 @@ export class GameScene extends Scene {
     this.updateHud(powered, 1 / this.clockRate(0, playerDepth));
   }
 
+  /** The keys that do something right now, with their cost. */
+  private hints(): string[] {
+    const pos = this.player.getPosition();
+    const iron = this.player.getIron();
+    if (this.stations.some((station) => station.isPlayerInRange(pos.x, pos.y))) {
+      const nextLevel = this.player.getDrillLevel() + 2;
+      const cost = tweaks.upgradeIronPerLevel * (nextLevel - 1);
+      return [
+        ...(this.player.hasCoal() ? ["E load coal"] : []),
+        `U drill ${nextLevel}: ${cost} iron${iron < cost ? ` (have ${iron})` : ""}`,
+      ];
+    }
+    if (this.buildings().some((building) => building.isPlayerInRange(pos.x, pos.y, 60))) return [];
+    return [
+      ...(iron >= tweaks.antennaCostInIron ? [`N antenna: ${tweaks.antennaCostInIron} iron`] : []),
+      ...(iron >= tweaks.stationCostInIron ? [`B station: ${tweaks.stationCostInIron} iron`] : []),
+    ];
+  }
+
   private updateHud(powered: boolean, dilation: number): void {
     const level = this.player.getBattery() / this.player.getMaxBattery();
     this.batteryFill.width = BATTERY_BAR_WIDTH * level;
     this.batteryFill.fillColor = powered ? 0x44ddff : level > 0.5 ? 0x00ff00 : level > 0.25 ? 0xffff00 : 0xff3333;
     this.strandedText.setVisible(level === 0 && !powered);
+    const hint = this.hints().join("    ");
+    this.hintText.setText(hint).setVisible(hint !== "");
     this.inventoryText.setText(
       `Coal ${this.player.getCoal()}  Iron ${this.player.getIron()}  Drill ${this.player.getDrillLevel() + 1}`,
     );
