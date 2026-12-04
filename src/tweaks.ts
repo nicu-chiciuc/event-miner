@@ -9,7 +9,6 @@ export const tweaks = {
   stationSecondsPerCoal: 20,
   stationCostInCoal: 3,
   powerRadiusTiles: 5,
-  revealRadiusTiles: 2,
   batteryChargePerSecond: 30,
   batteryDrainPerSecond: 4,
   batteryPerSecondFlying: 8,
@@ -47,7 +46,6 @@ export function createTweaksPanel(): void {
   gui.add(tweaks, "batteryChargePerSecond", 0, 100, 1).name("charge / s");
   gui.add(tweaks, "batteryDrainPerSecond", 0, 30, 0.5).name("drain / s working");
   gui.add(tweaks, "batteryPerSecondFlying", 0, 50, 1).name("extra / s flying");
-  gui.add(tweaks, "revealRadiusTiles", 0, 8, 0.5).name("sight radius");
   gui.add(tweaks, "moveSpeed", 50, 600, 10).name("move speed");
   gui.add(tweaks, "flyAcceleration", 800, 4000, 50).name("fly acceleration");
   gui.add(tweaks, "flyMaxSpeed", 50, 600, 10).name("fly max speed");

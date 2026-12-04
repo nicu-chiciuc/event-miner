@@ -286,17 +286,14 @@ export class GameScene extends Scene {
     sprite.clearTint();
   }
 
-  /** Blocks near the vehicle show what they are, and stay shown. */
+  /** The blocks touching the vehicle's cell show what they are, and stay shown. */
   private revealAround(x: number, y: number): void {
-    const tileSize = WORLD_CONFIG.tileSize;
-    const radius = tweaks.revealRadiusTiles;
-    const centreX = x / tileSize;
-    const centreY = y / tileSize;
-    for (let ty = Math.floor(centreY - radius); ty <= Math.ceil(centreY + radius); ty++) {
-      for (let tx = Math.floor(centreX - radius); tx <= Math.ceil(centreX + radius); tx++) {
-        if (Math.hypot(tx + 0.5 - centreX, ty + 0.5 - centreY) <= radius + 0.5) this.reveal(tx, ty);
-      }
-    }
+    const tileX = Math.floor(x / WORLD_CONFIG.tileSize);
+    const tileY = Math.floor(y / WORLD_CONFIG.tileSize);
+    this.reveal(tileX, tileY - 1);
+    this.reveal(tileX, tileY + 1);
+    this.reveal(tileX - 1, tileY);
+    this.reveal(tileX + 1, tileY);
   }
 
   private reveal(tx: number, ty: number): void {
@@ -346,7 +343,8 @@ export class GameScene extends Scene {
       this.player.drainBattery((tweaks.batteryDrainPerSecond + flying) * seconds);
     }
 
-    this.revealAround(pos.x, pos.y);
+    // Mid-drill the vehicle is partly inside the block, so sight waits until it breaks through.
+    if (!this.player.getDrill()) this.revealAround(pos.x, pos.y);
     this.updateDrillEffects();
     this.updateHud(powered, 1 / this.clockRate(0, playerDepth));
   }
