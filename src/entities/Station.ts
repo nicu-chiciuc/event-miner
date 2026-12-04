@@ -2,33 +2,42 @@ import type { Scene, GameObjects } from "phaser";
 import { tweaks } from "../tweaks.ts";
 import { WORLD_CONFIG } from "../types/index.ts";
 
-/** Burns coal on the clock of its own depth and powers everything within its radius while it burns. */
+const TANK_BAR_WIDTH = 40;
+
+/**
+ * Burns coal into its energy tank on the clock of its own depth, and stops when the tank is full.
+ * A vehicle inside its radius charges from the tank.
+ */
 export class Station {
   private sprite: GameObjects.Sprite;
   private rings: GameObjects.Graphics;
   private coalText: GameObjects.Text;
+  private tankBar: GameObjects.Graphics;
   private smoke: GameObjects.Particles.ParticleEmitter;
 
   private coal: number;
+  private tank: number;
   /** Milliseconds of burning left from the coal already in the furnace. */
   private burnLeft = 0;
-  /** Milliseconds this station has lived on its own clock, used for the pulse. */
-  private ownTime = 0;
+  /** Milliseconds this station has burned on its own clock, used for the pulse. */
+  private burnTime = 0;
 
   public readonly x: number;
   public readonly y: number;
   public readonly depthTiles: number;
 
-  constructor(scene: Scene, x: number, y: number, depthTiles: number, coal: number) {
+  constructor(scene: Scene, x: number, y: number, depthTiles: number, coal: number, tank: number) {
     this.x = x;
     this.y = y;
     this.depthTiles = depthTiles;
     this.coal = coal;
+    this.tank = tank;
 
     this.rings = scene.add.graphics().setDepth(4);
     this.sprite = scene.add.sprite(x, y, "refinery").setScale(0.5).setDepth(5);
+    this.tankBar = scene.add.graphics().setDepth(7);
     this.coalText = scene.add
-      .text(x, y - 34, "", { fontSize: "16px", color: "#ffffff", fontStyle: "bold" })
+      .text(x, y - 40, "", { fontSize: "16px", color: "#ffffff", fontStyle: "bold" })
       .setOrigin(0.5)
       .setDepth(7);
 
@@ -55,48 +64,73 @@ export class Station {
   /** Advances the station by `delta` milliseconds of its own clock. */
   update(delta: number): void {
     const msPerCoal = tweaks.stationSecondsPerCoal * 1000;
+    const energyPerMs = tweaks.energyPerCoal / msPerCoal;
     let remaining = delta;
-    while (remaining > 0) {
+    while (remaining > 0 && this.tank < tweaks.stationTank) {
       if (this.burnLeft <= 0) {
         if (this.coal === 0) break;
         this.coal--;
         this.burnLeft += msPerCoal;
       }
-      const step = Math.min(remaining, this.burnLeft);
+      const untilFull = (tweaks.stationTank - this.tank) / energyPerMs;
+      const step = Math.min(remaining, this.burnLeft, untilFull);
       this.burnLeft -= step;
+      this.tank = Math.min(tweaks.stationTank, this.tank + step * energyPerMs);
+      this.burnTime += step;
       remaining -= step;
-      this.ownTime += step;
     }
 
-    const powered = this.isPowered();
-    if (this.smoke.emitting !== powered) {
-      if (powered) this.smoke.start();
+    const burning = this.isBurning();
+    if (this.smoke.emitting !== burning) {
+      if (burning) this.smoke.start();
       else this.smoke.stop();
     }
-    this.coalText.setText(String(this.coal + (powered ? 1 : 0)));
-    this.coalText.setColor(powered ? "#ffffff" : "#ff5555");
-    this.drawRings(powered);
+    this.coalText.setText(String(this.coal));
+    this.drawTank();
+    this.drawRings(burning);
   }
 
-  /** A faint edge at the power radius, plus one ring per second of this station's own clock. */
-  private drawRings(powered: boolean): void {
+  /** Burning while there is coal to burn and room in the tank. */
+  private isBurning(): boolean {
+    return this.tank < tweaks.stationTank && (this.burnLeft > 0 || this.coal > 0);
+  }
+
+  private drawTank(): void {
+    const left = this.x - TANK_BAR_WIDTH / 2;
+    const top = this.y - 30;
+    const level = Math.min(1, this.tank / tweaks.stationTank);
+    this.tankBar.clear();
+    this.tankBar.fillStyle(0x222222, 1);
+    this.tankBar.fillRect(left - 1, top - 1, TANK_BAR_WIDTH + 2, 6);
+    this.tankBar.fillStyle(0x44ddff, 1);
+    this.tankBar.fillRect(left, top, TANK_BAR_WIDTH * level, 4);
+  }
+
+  /** A faint edge at the power radius, plus one ring per second of this station's own clock while it burns. */
+  private drawRings(burning: boolean): void {
     const radius = tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
     this.rings.clear();
-    this.rings.lineStyle(2, 0x66ddff, powered ? 0.35 : 0.1);
+    this.rings.lineStyle(2, 0x66ddff, this.tank > 0 ? 0.35 : 0.1);
     this.rings.strokeCircle(this.x, this.y, radius);
-    if (!powered) return;
-    const phase = (this.ownTime % 1000) / 1000;
-    this.rings.lineStyle(3, 0x66ddff, 0.6 * (1 - phase));
+    if (!burning) return;
+    const phase = (this.burnTime % 1000) / 1000;
+    this.rings.lineStyle(3, 0xffaa44, 0.6 * (1 - phase));
     this.rings.strokeCircle(this.x, this.y, radius * phase);
   }
 
-  isPowered(): boolean {
-    return this.burnLeft > 0 || this.coal > 0;
+  reaches(px: number, py: number): boolean {
+    return Math.hypot(px - this.x, py - this.y) < tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
   }
 
-  powers(px: number, py: number): boolean {
-    const radius = tweaks.powerRadiusTiles * WORLD_CONFIG.tileSize;
-    return this.isPowered() && Math.hypot(px - this.x, py - this.y) < radius;
+  /** Takes up to `amount` energy from the tank and returns what it gave. */
+  draw(amount: number): number {
+    const given = Math.min(amount, this.tank);
+    this.tank -= given;
+    return given;
+  }
+
+  hasEnergy(): boolean {
+    return this.tank > 0;
   }
 
   isPlayerInRange(px: number, py: number, range = 80): boolean {
@@ -108,6 +142,6 @@ export class Station {
   }
 
   getGameObjects(): GameObjects.GameObject[] {
-    return [this.rings, this.sprite, this.coalText, this.smoke];
+    return [this.rings, this.sprite, this.tankBar, this.coalText, this.smoke];
   }
 }

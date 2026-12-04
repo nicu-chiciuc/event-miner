@@ -70,7 +70,7 @@ export class GameScene extends Scene {
     this.player.setInteractCallback(this.onPlayerInteract.bind(this));
 
     this.stations.push(
-      new Station(this, (Math.floor(WORLD_CONFIG.width / 2) + 3) * tileSize + tileSize / 2, surfaceY - 20, 0, 5),
+      new Station(this, (Math.floor(WORLD_CONFIG.width / 2) + 3) * tileSize + tileSize / 2, surfaceY - 20, 0, 5, tweaks.stationTank),
     );
 
     for (const color of Object.values(TILE_COLORS)) this.makeParticleTexture(color);
@@ -192,7 +192,7 @@ export class GameScene extends Scene {
       return;
     }
     this.player.spendCoal(cost);
-    this.stations.push(new Station(this, pos.x, pos.y - 10, this.getPlayerDepthTiles(), 0));
+    this.stations.push(new Station(this, pos.x, pos.y - 10, this.getPlayerDepthTiles(), 0, 0));
   }
 
   private onPlayerInteract(): void {
@@ -334,10 +334,21 @@ export class GameScene extends Scene {
     }
 
     const pos = this.player.getPosition();
-    const powered = this.stations.some((station) => station.powers(pos.x, pos.y));
     const seconds = delta / 1000;
+    const inReach = this.stations.filter((station) => station.reaches(pos.x, pos.y) && station.hasEnergy());
+    const powered = inReach.length > 0;
     if (powered) {
-      this.player.chargeBattery(tweaks.batteryChargePerSecond * seconds);
+      // Charging empties the tanks of the stations in reach, the nearest first.
+      let wanted = Math.min(
+        tweaks.batteryChargePerSecond * seconds,
+        this.player.getMaxBattery() - this.player.getBattery(),
+      );
+      for (const station of inReach) {
+        if (wanted <= 0) break;
+        const given = station.draw(wanted);
+        this.player.chargeBattery(given);
+        wanted -= given;
+      }
     } else if (this.player.isWorking()) {
       const flying = this.player.isFlying() ? tweaks.batteryPerSecondFlying : 0;
       this.player.drainBattery((tweaks.batteryDrainPerSecond + flying) * seconds);
