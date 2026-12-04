@@ -17,6 +17,7 @@ export class GameScene extends Scene {
   private tileGroup!: Physics.Arcade.StaticGroup;
   private drillDust!: GameObjects.Particles.ParticleEmitter;
   private drilledTile: Physics.Arcade.Sprite | null = null;
+  private revealed: Set<string> = new Set();
 
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private creatingUi = false;
@@ -32,6 +33,7 @@ export class GameScene extends Scene {
   create(): void {
     this.stations = [];
     this.tileSprites = new Map();
+    this.revealed = new Set();
     this.drilledTile = null;
 
     // The HUD has its own camera, so zooming the world does not scale it. Every world object
@@ -142,12 +144,14 @@ export class GameScene extends Scene {
       const sprite: Physics.Arcade.Sprite = this.tileGroup.create(
         tile.x * tileSize + tileSize / 2,
         tile.y * tileSize + tileSize / 2,
-        `tile_${tile.type}`,
+        "tile_hidden",
       );
       sprite.setImmovable(true);
       sprite.refreshBody();
       this.tileSprites.set(`${tile.x},${tile.y}`, sprite);
     }
+    // The top row lies open to the sky.
+    for (let x = 0; x < WORLD_CONFIG.width; x++) this.reveal(x, WORLD_CONFIG.surfaceLevel);
   }
 
   private particleKey(color: number): string {
@@ -245,6 +249,7 @@ export class GameScene extends Scene {
     const drill = this.player.getDrill();
     if (!drill) {
       this.drillDust.stop();
+      this.restoreDrilledTile();
       return;
     }
     const tileSize = WORLD_CONFIG.tileSize;
@@ -252,6 +257,7 @@ export class GameScene extends Scene {
     const centreY = drill.tileY * tileSize + tileSize / 2;
     const sprite = this.tileSprites.get(`${drill.tileX},${drill.tileY}`) ?? null;
     if (sprite && sprite !== this.drilledTile) {
+      this.restoreDrilledTile();
       this.drilledTile = sprite;
       const type = this.tileGenerator.getTile(drill.tileX, drill.tileY);
       this.drillDust.setTexture(this.particleKey(TILE_COLORS[type]));
@@ -265,6 +271,39 @@ export class GameScene extends Scene {
     const pos = this.player.getPosition();
     this.drillDust.setPosition((pos.x + centreX) / 2, (pos.y + centreY) / 2);
     if (!this.drillDust.emitting) this.drillDust.start();
+  }
+
+  /** Puts a block back in place and colour after the drill let go of it. */
+  private restoreDrilledTile(): void {
+    const sprite = this.drilledTile;
+    this.drilledTile = null;
+    if (!sprite?.active) return;
+    const tileSize = WORLD_CONFIG.tileSize;
+    sprite.setPosition(
+      Math.floor(sprite.x / tileSize) * tileSize + tileSize / 2,
+      Math.floor(sprite.y / tileSize) * tileSize + tileSize / 2,
+    );
+    sprite.clearTint();
+  }
+
+  /** Blocks near the vehicle show what they are, and stay shown. */
+  private revealAround(x: number, y: number): void {
+    const tileSize = WORLD_CONFIG.tileSize;
+    const radius = tweaks.revealRadiusTiles;
+    const centreX = x / tileSize;
+    const centreY = y / tileSize;
+    for (let ty = Math.floor(centreY - radius); ty <= Math.ceil(centreY + radius); ty++) {
+      for (let tx = Math.floor(centreX - radius); tx <= Math.ceil(centreX + radius); tx++) {
+        if (Math.hypot(tx + 0.5 - centreX, ty + 0.5 - centreY) <= radius + 0.5) this.reveal(tx, ty);
+      }
+    }
+  }
+
+  private reveal(tx: number, ty: number): void {
+    const key = `${tx},${ty}`;
+    if (this.revealed.has(key)) return;
+    this.revealed.add(key);
+    this.tileSprites.get(key)?.setTexture(`tile_${this.tileGenerator.getTile(tx, ty)}`);
   }
 
   private createUI(): void {
@@ -300,9 +339,14 @@ export class GameScene extends Scene {
     const pos = this.player.getPosition();
     const powered = this.stations.some((station) => station.powers(pos.x, pos.y));
     const seconds = delta / 1000;
-    if (powered) this.player.chargeBattery(tweaks.batteryChargePerSecond * seconds);
-    else this.player.drainBattery(tweaks.batteryDrainPerSecond * seconds);
+    if (powered) {
+      this.player.chargeBattery(tweaks.batteryChargePerSecond * seconds);
+    } else if (this.player.isWorking()) {
+      const flying = this.player.isFlying() ? tweaks.batteryPerSecondFlying : 0;
+      this.player.drainBattery((tweaks.batteryDrainPerSecond + flying) * seconds);
+    }
 
+    this.revealAround(pos.x, pos.y);
     this.updateDrillEffects();
     this.updateHud(powered, 1 / this.clockRate(0, playerDepth));
   }

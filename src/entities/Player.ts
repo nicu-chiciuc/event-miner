@@ -5,6 +5,8 @@ import type { TileGenerator } from "../world/TileGenerator.ts";
 import { tweaks } from "../tweaks.ts";
 
 interface Drill {
+  dx: number;
+  dy: number;
   tileX: number;
   tileY: number;
   fromX: number;
@@ -30,6 +32,9 @@ export class Player {
   private onInteract: (() => void) | null = null;
 
   private drill: Drill | null = null;
+  /** True during a frame in which the vehicle drove, flew or drilled. Only then does the battery drain. */
+  private working = false;
+  private flying = false;
 
   private battery = 100;
   private readonly MAX_BATTERY = 100;
@@ -74,26 +79,34 @@ export class Player {
   update(_time: number, delta: number): void {
     if (!this.cursors || !this.wasd) return;
 
+    const movingLeft = this.cursors.left.isDown || this.wasd.A.isDown;
+    const movingRight = this.cursors.right.isDown || this.wasd.D.isDown;
+    const movingUp = this.cursors.up.isDown || this.wasd.W.isDown;
+    const movingDown = this.cursors.down.isDown || this.wasd.S.isDown;
+    this.flying = false;
+
     if (this.drill) {
-      this.advanceDrill(delta);
+      const { dx, dy } = this.drill;
+      const held = dy === 1 ? movingDown : dx === -1 ? movingLeft : movingRight;
+      this.working = held;
+      if (held && this.battery > 0) this.advanceDrill(delta);
+      else this.cancelDrill();
       return;
     }
 
     const body = this.sprite.body as Physics.Arcade.Body;
     const deltaSeconds = delta / 1000;
-
-    const movingLeft = this.cursors.left.isDown || this.wasd.A.isDown;
-    const movingRight = this.cursors.right.isDown || this.wasd.D.isDown;
-    const movingUp = this.cursors.up.isDown || this.wasd.W.isDown;
-    const movingDown = this.cursors.down.isDown || this.wasd.S.isDown;
     const grounded = body.blocked.down;
+    this.working = movingLeft || movingRight;
 
     if (movingLeft) body.setVelocityX(-tweaks.moveSpeed);
     else if (movingRight) body.setVelocityX(tweaks.moveSpeed);
 
+    // Thrust builds up speed instead of setting it, so lift-off feels heavy.
     if (movingUp && this.battery > 0) {
-      body.setVelocityY(-tweaks.flyThrust);
-      this.drainBattery(tweaks.batteryPerSecondFlying * deltaSeconds);
+      body.setVelocityY(Math.max(-tweaks.flyMaxSpeed, body.velocity.y - tweaks.flyAcceleration * deltaSeconds));
+      this.working = true;
+      this.flying = true;
     }
 
     // Drilling, as in Motherload: only from the ground, down or into a wall you push against.
@@ -118,6 +131,8 @@ export class Player {
     body.setVelocity(0, 0);
     body.enable = false;
     this.drill = {
+      dx,
+      dy,
       tileX,
       tileY,
       fromX: this.sprite.x,
@@ -128,7 +143,16 @@ export class Player {
       elapsed: 0,
       duration: tweaks.drillSeconds * 1000,
     };
-    this.drainBattery(tweaks.batteryPerDrill);
+  }
+
+  /** Letting go of the key backs the vehicle out; the block stays whole. */
+  private cancelDrill(): void {
+    const drill = this.drill;
+    if (!drill) return;
+    this.drill = null;
+    const body = this.sprite.body as Physics.Arcade.Body;
+    body.enable = true;
+    body.reset(drill.fromX, drill.fromY);
   }
 
   private advanceDrill(delta: number): void {
@@ -167,6 +191,14 @@ export class Player {
 
   getPosition(): { x: number; y: number } {
     return { x: this.sprite.x, y: this.sprite.y };
+  }
+
+  isWorking(): boolean {
+    return this.working;
+  }
+
+  isFlying(): boolean {
+    return this.flying;
   }
 
   getBattery(): number {

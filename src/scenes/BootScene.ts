@@ -25,6 +25,13 @@ export class BootScene extends Scene {
     // Create player texture
     this.createPlayerTexture();
 
+    // Unseen blocks all look the same, so you cannot tell coal from dirt until you get close
+    const hidden = this.add.graphics();
+    hidden.fillStyle(0x1c1410, 1);
+    hidden.fillRect(0, 0, WORLD_CONFIG.tileSize, WORLD_CONFIG.tileSize);
+    hidden.generateTexture("tile_hidden", WORLD_CONFIG.tileSize, WORLD_CONFIG.tileSize);
+    hidden.destroy();
+
     // Station building texture
     this.createRefineryTexture();
 

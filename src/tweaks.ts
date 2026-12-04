@@ -9,16 +9,17 @@ export const tweaks = {
   stationSecondsPerCoal: 20,
   stationCostInCoal: 3,
   powerRadiusTiles: 5,
+  revealRadiusTiles: 2,
   batteryChargePerSecond: 30,
   batteryDrainPerSecond: 4,
-  batteryPerDrill: 2,
-  batteryPerSecondFlying: 12,
+  batteryPerSecondFlying: 8,
   moveSpeed: 220,
-  flyThrust: 400,
+  flyAcceleration: 1300,
+  flyMaxSpeed: 200,
 };
 
 const defaults = { ...tweaks };
-const storageKey = "event-miner-tweaks-v2";
+const storageKey = "event-miner-tweaks-v3";
 
 try {
   Object.assign(tweaks, JSON.parse(localStorage.getItem(storageKey) ?? "{}"));
@@ -44,11 +45,12 @@ export function createTweaksPanel(): void {
   gui.add(tweaks, "stationCostInCoal", 0, 20, 1).name("station cost");
   gui.add(tweaks, "powerRadiusTiles", 1, 15, 0.5).name("power radius");
   gui.add(tweaks, "batteryChargePerSecond", 0, 100, 1).name("charge / s");
-  gui.add(tweaks, "batteryDrainPerSecond", 0, 30, 0.5).name("drain / s outside");
-  gui.add(tweaks, "batteryPerDrill", 0, 20, 0.5).name("battery / block");
-  gui.add(tweaks, "batteryPerSecondFlying", 0, 50, 1).name("battery / s flying");
+  gui.add(tweaks, "batteryDrainPerSecond", 0, 30, 0.5).name("drain / s working");
+  gui.add(tweaks, "batteryPerSecondFlying", 0, 50, 1).name("extra / s flying");
+  gui.add(tweaks, "revealRadiusTiles", 0, 8, 0.5).name("sight radius");
   gui.add(tweaks, "moveSpeed", 50, 600, 10).name("move speed");
-  gui.add(tweaks, "flyThrust", 100, 1000, 10).name("fly thrust");
+  gui.add(tweaks, "flyAcceleration", 800, 4000, 50).name("fly acceleration");
+  gui.add(tweaks, "flyMaxSpeed", 50, 600, 10).name("fly max speed");
   gui.add(
     {
       reset: () => {
